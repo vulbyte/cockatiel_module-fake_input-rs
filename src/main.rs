@@ -271,7 +271,7 @@ async fn send_container(write: &Arc<AsyncMutex<WsWriteHalf>>, container: Contain
 async fn send_to_chat(write: &Arc<AsyncMutex<WsWriteHalf>>, s: &Session, msg: String, chat: &ChatMessage) {
     let Some(ud) = &chat.user_data else { return };
     let container = ContainerForEngine {
-        version: 2,
+        version: 3,
         auth_token: s.auth_token.clone(),
         module_name: s.module_name.clone(),
         module_instance_uuid7: s.instance_uuid7.clone(),
@@ -285,6 +285,7 @@ async fn send_to_chat(write: &Arc<AsyncMutex<WsWriteHalf>>, s: &Session, msg: St
             actor_handle: ud.username.clone(),
             actor_uuid7: chat.user_uuid7.clone(),
             channel_id: chat.channel_id.clone(),
+            ..Default::default()
         })),
     };
     send_container(write, container).await;
@@ -370,7 +371,7 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
 
     // Register the !input command so the engine routes `!input <name>` to us.
     let commands = ContainerForEngine {
-        version: 2,
+        version: 3,
         auth_token: session.auth_token.clone(),
         module_name: session.module_name.clone(),
         module_instance_uuid7: session.instance_uuid7.clone(),
@@ -409,7 +410,7 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
         match container.payload {
             Some(ModulePayload::AuthVerify(_)) => {
                 let reply = ContainerForEngine {
-                    version: 2,
+                    version: 3,
                     auth_token: s.auth_token.clone(),
                     module_name: s.module_name.clone(),
                     module_instance_uuid7: s.instance_uuid7.clone(),
@@ -423,7 +424,7 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
                 let MessagePreProcess { message_uuid7: uuid, raw_message, audio, audio_type } = pre;
                 if !uuid.is_empty() {
                     let receipt = ContainerForEngine {
-                        version: 2,
+                        version: 3,
                         auth_token: s.auth_token.clone(),
                         module_name: s.module_name.clone(),
                         module_instance_uuid7: s.instance_uuid7.clone(),
@@ -435,7 +436,7 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
                 }
                 // ACK the stage on EVERY path so the pipeline never stalls.
                 let ack = ContainerForEngine {
-                    version: 2,
+                    version: 3,
                     auth_token: s.auth_token.clone(),
                     module_name: s.module_name.clone(),
                     module_instance_uuid7: s.instance_uuid7.clone(),
@@ -498,7 +499,7 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
             Some(ModulePayload::MessageInProcess(process)) => {
                 if !process.message_uuid7.is_empty() {
                     let receipt = ContainerForEngine {
-                        version: 2,
+                        version: 3,
                         auth_token: s.auth_token.clone(),
                         module_name: s.module_name.clone(),
                         module_instance_uuid7: s.instance_uuid7.clone(),
@@ -509,7 +510,7 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
                     send_container(&write_shared, receipt).await;
                 }
                 let ack = ContainerForEngine {
-                    version: 2,
+                    version: 3,
                     auth_token: s.auth_token.clone(),
                     module_name: s.module_name.clone(),
                     module_instance_uuid7: s.instance_uuid7.clone(),
