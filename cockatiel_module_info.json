@@ -31,14 +31,7 @@
     "build",
     "--release"
   ],
-  "credentials": [
-    {
-      "key": "price",
-      "label": "Score cost per input",
-      "list": false,
-      "sensitive": false
-    }
-  ],
+  "credentials": [],
   "autostart": false,
   "authority": 0,
   "min_rank": 0,
