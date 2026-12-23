@@ -27,11 +27,13 @@ streamer: `!input left-click`, `!input hold-w`, `!input jump`.
 
 ## Config (`config.json` → `module_specific`)
 
+The command prefix is owned by the engine's global `command_token` (`!input` in
+these docs is the default fallback); `command_flag` is no longer read.
+
 | key | default | meaning |
 | --- | --- | --- |
 | `price` | `10000` | score cost per input (deducted from the viewer's current score) |
 | `inputs` | (see below) | whitelist of allowed inputs: name → spec |
-| `command_flag` | `!` | the command prefix |
 | `reconnect_base_secs` / `reconnect_max_secs` | `1` / `30` | engine reconnect backoff |
 
 ### Input specs

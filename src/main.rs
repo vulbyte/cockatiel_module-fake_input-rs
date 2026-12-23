@@ -46,6 +46,7 @@ type WsWriteHalf = futures_util::stream::SplitSink<
 >;
 
 const COMMAND_NAME: &str = "input";
+const DEFAULT_FLAG: &str = "!";
 
 // ── config ────────────────────────────────────────────────────────────────
 
@@ -54,8 +55,6 @@ const COMMAND_NAME: &str = "input";
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 struct Config {
-    /// The command flag prefix (e.g. `!`).
-    command_flag: String,
     /// How much score a viewer must spend to trigger an input. Deducted from
     /// their CURRENT score; the lifetime total is untouched.
     price: u32,
@@ -74,7 +73,6 @@ struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            command_flag: "!".into(),
             price: 10_000,
             inputs: HashMap::new(),
             reconnect_base_secs: 1,
@@ -291,26 +289,6 @@ async fn send_to_chat(write: &Arc<AsyncMutex<WsWriteHalf>>, s: &Session, msg: St
     send_container(write, container).await;
 }
 
-/// Parse `!input <name>` from the raw message: everything after the command
-/// token, trimmed. e.g. `!input left-click` -> `left-click`.
-fn extract_input_name(raw: &str, flag: &str) -> Option<String> {
-    let trimmed = raw.trim();
-    let lower = trimmed.to_ascii_lowercase();
-    let token = format!("{}{}", flag.to_ascii_lowercase(), COMMAND_NAME);
-    if !lower.starts_with(&token) {
-        return None;
-    }
-    let rest = trimmed[token.len()..].trim();
-    if rest.is_empty() {
-        return None;
-    }
-    // Require a separator after the command token so `!inputfoo` isn't a command.
-    if !trimmed[token.len()..].starts_with(char::is_whitespace) {
-        return None;
-    }
-    Some(rest.to_string())
-}
-
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let subscriber = FmtSubscriber::builder()
@@ -378,16 +356,19 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
         payload: Some(EnginePayload::Commands(Commands {
             commands: vec![Command {
                 command_name: COMMAND_NAME.to_string(),
-                command_flag: config.command_flag.clone(),
-                command_description: "spend points to trigger a fake input on the streamer's machine (e.g. !input left-click, !input jump)".to_string(),
+                command_flag: String::new(),
+                command_description: format!(
+                    "spend points to trigger a fake input on the streamer's machine (e.g. {}input left-click, {}input jump)",
+                    DEFAULT_FLAG, DEFAULT_FLAG
+                ),
                 command_flags: vec![],
+                raw_args: String::new(),
             }],
             alert_on_unknown_command: false,
         })),
     };
     send_container(&write_shared, commands).await;
 
-    let flag = config.command_flag.clone();
     let inputs = config.inputs.clone();
 
     let s = session.clone();
@@ -451,10 +432,14 @@ async fn run_session(config: &Config, gamepad: Option<Arc<AsyncMutex<Gamepad>>>)
 
                 let Some(chat) = &raw_message else { continue };
                 let Some(cmd) = &chat.command else { continue };
-                if cmd.command_name != COMMAND_NAME {
+                if !cmd.command_name.eq_ignore_ascii_case(COMMAND_NAME) {
                     continue;
                 }
-                let Some(name) = extract_input_name(&chat.raw_message, &flag) else { continue };
+                let name = cmd.raw_args.trim();
+                if name.is_empty() {
+                    continue;
+                }
+                let name = name.to_string();
 
                 // The ENGINE already gates this module: it skips the module
                 // entirely when the viewer can't afford the manifest `price`
@@ -537,16 +522,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn extract_input_name_parses_command() {
-        assert_eq!(extract_input_name("!input left-click", "!"), Some("left-click".into()));
-        assert_eq!(extract_input_name("  !input   hold-w  ", "!"), Some("hold-w".into()));
-        assert_eq!(extract_input_name("!input jump", "!"), Some("jump".into()));
-        assert_eq!(extract_input_name("!input", "!"), None, "no name");
-        assert_eq!(extract_input_name("!inputfoo", "!"), None, "no separator");
-        assert_eq!(extract_input_name("hello world", "!"), None, "not a command");
-    }
-
-    #[test]
     fn whitelist_controls_what_can_be_fired() {
         let mut cfg = Config::default();
         cfg.inputs.insert(
@@ -562,6 +537,7 @@ mod tests {
         // A gamepad input deserializes from the whitelist and maps to the
         // right GamepadAction (button vs stick).
         let cfg: Config = serde_json::from_value(serde_json::json!({
+            "command_flag": "?",
             "inputs": {
                 "jump":   { "kind": "gamepad", "button": "A" },
                 "left":   { "kind": "gamepad", "stick": "left", "x": -1.0, "y": 0.0 },
